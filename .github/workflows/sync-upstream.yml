@@ -5,6 +5,10 @@ on:
     # Daily at 06:00 UTC
     - cron: "0 6 * * *"
   workflow_dispatch:
+  # Self-test when this workflow file changes (agent tokens cannot always dispatch).
+  push:
+    paths:
+      - ".github/workflows/sync-upstream.yml"
 
 permissions:
   contents: write
