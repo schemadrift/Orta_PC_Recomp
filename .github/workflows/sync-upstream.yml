@@ -29,7 +29,7 @@ jobs:
           # Push back to this fork with the job token.
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Fast-forward to upstream default branch
+      - name: Fast-forward merge upstream into fork default branch
         env:
           UPSTREAM_REPO: SeveerJ/Orta_PC_Recomp
           UPSTREAM_BRANCH: main
@@ -45,18 +45,21 @@ jobs:
 
           git checkout "${LOCAL_BRANCH}"
 
-          if ! git merge-base --is-ancestor HEAD "upstream/${UPSTREAM_BRANCH}"; then
-            echo "::error::Refusing sync: '${LOCAL_BRANCH}' has diverged from upstream '${UPSTREAM_BRANCH}' (not a fast-forward)."
-            echo "Local tip:    $(git rev-parse HEAD)"
-            echo "Upstream tip: $(git rev-parse "upstream/${UPSTREAM_BRANCH}")"
-            echo "Merge-base:   $(git merge-base HEAD "upstream/${UPSTREAM_BRANCH}")"
+          BEFORE="$(git rev-parse HEAD)"
+          UPSTREAM_TIP="$(git rev-parse "upstream/${UPSTREAM_BRANCH}")"
+          echo "Local tip:    ${BEFORE}"
+          echo "Upstream tip: ${UPSTREAM_TIP}"
+
+          # Bring in upstream commits only when history allows a fast-forward
+          # merge (fork tip is behind, equal, or strictly ahead of upstream).
+          # If histories have diverged, fail loudly — never force-push.
+          if ! git merge --ff-only "upstream/${UPSTREAM_BRANCH}"; then
+            echo "::error::Refusing sync: '${LOCAL_BRANCH}' has diverged from upstream '${UPSTREAM_BRANCH}' (not a fast-forward). Will not force-push."
+            echo "Merge-base: $(git merge-base HEAD "upstream/${UPSTREAM_BRANCH}" || true)"
             exit 1
           fi
 
-          BEFORE="$(git rev-parse HEAD)"
-          git merge --ff-only "upstream/${UPSTREAM_BRANCH}"
           AFTER="$(git rev-parse HEAD)"
-
           if [ "${BEFORE}" = "${AFTER}" ]; then
             echo "Already up to date with upstream/${UPSTREAM_BRANCH} (${AFTER})."
           else
