@@ -1,0 +1,62 @@
+name: Sync upstream
+
+on:
+  schedule:
+    # Daily at 06:00 UTC
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  workflows: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork default branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # Push back to this fork with the job token.
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Fast-forward to upstream default branch
+        env:
+          UPSTREAM_REPO: SeveerJ/Orta_PC_Recomp
+          UPSTREAM_BRANCH: main
+          LOCAL_BRANCH: main
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+          git fetch --no-tags upstream "${UPSTREAM_BRANCH}"
+
+          git checkout "${LOCAL_BRANCH}"
+
+          if ! git merge-base --is-ancestor HEAD "upstream/${UPSTREAM_BRANCH}"; then
+            echo "::error::Refusing sync: '${LOCAL_BRANCH}' has diverged from upstream '${UPSTREAM_BRANCH}' (not a fast-forward)."
+            echo "Local tip:    $(git rev-parse HEAD)"
+            echo "Upstream tip: $(git rev-parse "upstream/${UPSTREAM_BRANCH}")"
+            echo "Merge-base:   $(git merge-base HEAD "upstream/${UPSTREAM_BRANCH}")"
+            exit 1
+          fi
+
+          BEFORE="$(git rev-parse HEAD)"
+          git merge --ff-only "upstream/${UPSTREAM_BRANCH}"
+          AFTER="$(git rev-parse HEAD)"
+
+          if [ "${BEFORE}" = "${AFTER}" ]; then
+            echo "Already up to date with upstream/${UPSTREAM_BRANCH} (${AFTER})."
+          else
+            echo "Fast-forwarded ${LOCAL_BRANCH}: ${BEFORE} -> ${AFTER}"
+            git push origin "HEAD:${LOCAL_BRANCH}"
+          fi
